@@ -1,0 +1,876 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fisher Intelligent Systems — NII Image Adjudication</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #020810;
+      --blue: #0ea5e9;
+      --cyan: #22d3ee;
+      --green: #10b981;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --crit: #dc2626;
+      --panel: rgba(8, 20, 40, 0.78);
+      --border: rgba(14, 165, 233, 0.18);
+      --text: #e2f0ff;
+      --muted: #4a7a9b;
+    }
+
+    html, body { width: 100%; min-height: 100vh; background: var(--bg); color: var(--text); font-family: 'Inter', sans-serif; overflow-x: hidden; }
+
+    #canvas-bg { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+
+    .ui { position: relative; z-index: 10; min-height: 100vh; display: flex; flex-direction: column; }
+
+    /* HEADER */
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 18px 40px;
+      background: rgba(2, 8, 16, 0.85);
+      backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border);
+    }
+    .logo-wrap { display: flex; align-items: center; gap: 14px; }
+    .logo-hex {
+      width: 42px; height: 42px;
+      background: linear-gradient(135deg, #0ea5e9, #22d3ee);
+      clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px;
+      box-shadow: 0 0 20px rgba(14,165,233,0.4);
+      animation: hexPulse 3s ease-in-out infinite;
+    }
+    @keyframes hexPulse { 0%,100%{box-shadow:0 0 20px rgba(14,165,233,0.4);} 50%{box-shadow:0 0 40px rgba(14,165,233,0.7);} }
+    .logo-company { font-family: 'Space Grotesk', sans-serif; font-size: 15px; font-weight: 700; color: var(--text); letter-spacing: 0.5px; }
+    .logo-product { font-size: 10px; color: var(--muted); letter-spacing: 3px; text-transform: uppercase; margin-top: 1px; }
+
+    .agency-pill {
+      display: flex; align-items: center; gap: 7px;
+      background: rgba(220, 38, 38, 0.1);
+      border: 1px solid rgba(220, 38, 38, 0.3);
+      border-radius: 20px;
+      padding: 5px 14px;
+      font-size: 11px; color: #fca5a5;
+      letter-spacing: 1px;
+    }
+    .agency-dot { width: 7px; height: 7px; background: var(--red); border-radius: 50%; animation: blink 2s ease-in-out infinite; }
+    @keyframes blink { 0%,100%{opacity:1;} 50%{opacity:0.3;} }
+
+    .header-right { text-align: right; font-size: 11px; color: var(--muted); line-height: 1.8; letter-spacing: 0.5px; }
+
+    /* HERO */
+    .hero { display: flex; flex-direction: column; align-items: center; padding: 48px 40px 24px; text-align: center; }
+    .hero-badge {
+      display: inline-flex; align-items: center; gap: 8px;
+      background: rgba(14, 165, 233, 0.1);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 6px 18px;
+      font-size: 11px; color: var(--cyan);
+      letter-spacing: 2px; text-transform: uppercase;
+      margin-bottom: 24px;
+    }
+    .hero h1 {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: clamp(28px, 4vw, 44px);
+      font-weight: 700;
+      line-height: 1.15;
+      background: linear-gradient(135deg, #e2f0ff 0%, #0ea5e9 50%, #22d3ee 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      margin-bottom: 12px;
+      max-width: 880px;
+    }
+    .hero p { font-size: 14px; color: var(--muted); max-width: 680px; line-height: 1.7; }
+
+    /* MAIN */
+    .main-wrap { max-width: 1280px; margin: 24px auto 60px; padding: 0 24px; width: 100%; }
+
+    .upload-panel {
+      background: var(--panel);
+      backdrop-filter: blur(24px);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px;
+      box-shadow: 0 8px 60px rgba(0,0,0,0.5);
+    }
+
+    .panel-title {
+      font-size: 10px; letter-spacing: 3px; color: var(--muted); text-transform: uppercase;
+      margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; gap: 8px;
+    }
+    .panel-title::before {
+      content: ''; width: 4px; height: 14px;
+      background: linear-gradient(180deg, var(--blue), var(--cyan));
+      border-radius: 2px;
+    }
+
+    .input-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+
+    .input-group { display: flex; flex-direction: column; gap: 8px; }
+    .input-group label { font-size: 11px; letter-spacing: 1.5px; color: var(--muted); text-transform: uppercase; }
+
+    select, input[type=text], textarea {
+      background: rgba(2, 8, 16, 0.8);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 12px 14px;
+      border-radius: 8px;
+      font-family: 'Inter', sans-serif;
+      font-size: 13px;
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+      width: 100%;
+    }
+    textarea { resize: vertical; min-height: 90px; font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+    select:focus, input:focus, textarea:focus {
+      border-color: var(--blue);
+      box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.12);
+    }
+    select option { background: #0a1628; }
+
+    .dropzone {
+      border: 2px dashed var(--border);
+      border-radius: 14px;
+      padding: 50px 32px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.2s;
+      background: rgba(2, 8, 16, 0.5);
+      margin-bottom: 16px;
+    }
+    .dropzone:hover, .dropzone.drag {
+      border-color: var(--blue);
+      background: rgba(14, 165, 233, 0.05);
+    }
+    .dropzone-icon { font-size: 42px; margin-bottom: 10px; opacity: 0.5; }
+    .dropzone-text { font-family: 'Space Grotesk', sans-serif; font-size: 16px; color: var(--text); margin-bottom: 6px; }
+    .dropzone-sub { font-size: 11px; color: var(--muted); letter-spacing: 1px; }
+
+    #fileInput { display: none; }
+    .preview-img { max-width: 100%; max-height: 240px; border-radius: 8px; margin-bottom: 16px; border: 1px solid var(--border); display: block; }
+
+    .run-btn {
+      background: linear-gradient(135deg, #0ea5e9, #22d3ee);
+      color: #020810;
+      border: none;
+      padding: 14px 36px;
+      border-radius: 10px;
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 13px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase;
+      cursor: pointer;
+      transition: all 0.2s;
+      box-shadow: 0 4px 20px rgba(14, 165, 233, 0.35);
+      width: 100%;
+    }
+    .run-btn:hover { transform: translateY(-1px); box-shadow: 0 6px 28px rgba(14, 165, 233, 0.55); }
+    .run-btn:disabled { background: rgba(14, 165, 233, 0.2); color: var(--muted); cursor: not-allowed; transform: none; box-shadow: none; }
+
+    /* LOADING */
+    .loading { display: none; text-align: center; padding: 50px 20px; }
+    .loading.visible { display: block; }
+    .scan-loader {
+      width: 60px; height: 60px;
+      position: relative;
+      margin: 0 auto 20px;
+      border: 2px solid rgba(14, 165, 233, 0.15);
+      border-radius: 50%;
+    }
+    .scan-loader::before {
+      content: ''; position: absolute; inset: -2px;
+      border: 2px solid transparent;
+      border-top-color: var(--blue);
+      border-right-color: var(--cyan);
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loading p { font-size: 11px; letter-spacing: 3px; color: var(--muted); text-transform: uppercase; }
+
+    /* RESULTS */
+    .results { display: none; margin-top: 24px; }
+    .results.visible { display: block; animation: fadeUp 0.4s ease; }
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+
+    /* RISK BANNER */
+    .risk-banner {
+      border-radius: 16px;
+      padding: 28px 32px;
+      margin-bottom: 20px;
+      backdrop-filter: blur(24px);
+      box-shadow: 0 8px 40px rgba(0,0,0,0.4);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .risk-banner.LOW       { background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.3); }
+    .risk-banner.MODERATE  { background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.3); }
+    .risk-banner.ELEVATED  { background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.45); }
+    .risk-banner.HIGH      { background: rgba(239, 68, 68, 0.10); border: 1px solid rgba(239, 68, 68, 0.4); }
+    .risk-banner.CRITICAL  { background: rgba(220, 38, 38, 0.15); border: 1px solid rgba(220, 38, 38, 0.55); animation: critPulse 2s ease-in-out infinite; }
+    @keyframes critPulse {
+      0%,100% { box-shadow: 0 8px 40px rgba(0,0,0,0.4), 0 0 0 0 rgba(220,38,38,0.4); }
+      50% { box-shadow: 0 8px 40px rgba(0,0,0,0.4), 0 0 0 8px rgba(220,38,38,0); }
+    }
+
+    .risk-left { display: flex; align-items: center; gap: 24px; }
+    .risk-meter {
+      width: 110px; height: 110px;
+      border-radius: 50%;
+      background: conic-gradient(from 0deg, transparent 0deg, transparent 360deg);
+      display: flex; align-items: center; justify-content: center;
+      position: relative;
+    }
+    .risk-meter::before {
+      content: '';
+      position: absolute;
+      inset: 8px;
+      border-radius: 50%;
+      background: rgba(2, 8, 16, 0.9);
+    }
+    .risk-meter-value { position: relative; z-index: 1; font-family: 'Space Grotesk', sans-serif; font-size: 32px; font-weight: 700; }
+    .risk-info { display: flex; flex-direction: column; gap: 4px; }
+    .risk-label { font-size: 10px; letter-spacing: 3px; color: var(--muted); text-transform: uppercase; }
+    .risk-level { font-family: 'Space Grotesk', sans-serif; font-size: 28px; font-weight: 700; letter-spacing: 2px; }
+    .risk-recommendation { font-size: 13px; color: var(--text); margin-top: 2px; font-weight: 500; }
+
+    .LOW       .risk-level, .LOW       .risk-meter-value { color: var(--green); }
+    .MODERATE  .risk-level, .MODERATE  .risk-meter-value { color: var(--amber); }
+    .ELEVATED  .risk-level, .ELEVATED  .risk-meter-value { color: var(--amber); }
+    .HIGH      .risk-level, .HIGH      .risk-meter-value { color: var(--red); }
+    .CRITICAL  .risk-level, .CRITICAL  .risk-meter-value { color: var(--crit); }
+
+    .officer-actions { display: flex; gap: 8px; }
+    .action-btn {
+      padding: 14px 24px;
+      border-radius: 10px;
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 11px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase;
+      cursor: pointer;
+      transition: all 0.2s;
+      border: 1px solid;
+      background: transparent;
+    }
+    .action-btn.clear  { color: var(--green); border-color: rgba(16, 185, 129, 0.4); }
+    .action-btn.clear:hover  { background: rgba(16, 185, 129, 0.1); border-color: var(--green); }
+    .action-btn.review { color: var(--amber); border-color: rgba(245, 158, 11, 0.4); }
+    .action-btn.review:hover { background: rgba(245, 158, 11, 0.1); border-color: var(--amber); }
+    .action-btn.flag   { color: var(--red); border-color: rgba(239, 68, 68, 0.4); }
+    .action-btn.flag:hover   { background: rgba(239, 68, 68, 0.1); border-color: var(--red); }
+    .action-btn.taken { background: rgba(16, 185, 129, 0.15); }
+
+    /* GRID */
+    .grid-2 { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; margin-bottom: 16px; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+
+    .panel {
+      background: var(--panel);
+      backdrop-filter: blur(24px);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px 24px;
+    }
+
+    .canvas-wrap {
+      position: relative; width: 100%;
+      background: rgba(2, 8, 16, 0.6);
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid rgba(14, 165, 233, 0.1);
+    }
+    #imgCanvas { display: block; width: 100%; height: auto; }
+
+    /* SUMMARY */
+    .summary-text {
+      font-size: 14px; line-height: 1.85; color: #b8d4ee; font-weight: 400;
+      padding: 8px 0;
+    }
+
+    /* OBJECT LIST */
+    .obj-list { display: flex; flex-direction: column; gap: 8px; max-height: 380px; overflow-y: auto; }
+    .obj-row {
+      background: rgba(2, 8, 16, 0.6);
+      border: 1px solid rgba(14, 165, 233, 0.12);
+      border-left: 3px solid var(--blue);
+      border-radius: 8px;
+      padding: 10px 14px;
+    }
+    .obj-row.contraband_suspect, .obj-row.modification_suspect { border-left-color: var(--red); }
+    .obj-row.anomaly { border-left-color: var(--amber); }
+    .obj-row.expected, .obj-row.benign { border-left-color: var(--green); }
+
+    .obj-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+    .obj-name { font-family: 'Space Grotesk', sans-serif; font-size: 13px; font-weight: 600; color: var(--text); }
+    .obj-meta { display: flex; gap: 10px; font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--muted); }
+    .obj-meta .risk-pill {
+      padding: 2px 8px;
+      border-radius: 3px;
+      font-weight: 700;
+      letter-spacing: 1px;
+    }
+    .risk-pill.high { background: rgba(239,68,68,0.15); color: var(--red); }
+    .risk-pill.med  { background: rgba(245,158,11,0.15); color: var(--amber); }
+    .risk-pill.low  { background: rgba(16,185,129,0.15); color: var(--green); }
+    .obj-reasoning { font-size: 11px; color: var(--muted); margin-top: 4px; line-height: 1.5; font-style: italic; }
+
+    /* ANOMALY/MOD/CONTRABAND BLOCKS */
+    .alert-list { display: flex; flex-direction: column; gap: 8px; }
+    .alert-row {
+      background: rgba(245, 158, 11, 0.06);
+      border: 1px solid rgba(245, 158, 11, 0.2);
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 12px;
+    }
+    .alert-row.high, .alert-row.critical {
+      background: rgba(239, 68, 68, 0.08);
+      border-color: rgba(239, 68, 68, 0.3);
+    }
+    .alert-row .desc { color: var(--text); font-weight: 500; }
+    .alert-row .loc  { color: var(--muted); font-size: 11px; margin-top: 4px; font-family: 'JetBrains Mono', monospace; }
+
+    /* MANIFEST COMPARE */
+    .manifest-compare {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 12px;
+    }
+    .compare-col {
+      background: rgba(2, 8, 16, 0.6);
+      border: 1px solid rgba(14, 165, 233, 0.1);
+      border-radius: 8px;
+      padding: 12px 14px;
+      min-height: 80px;
+    }
+    .compare-label { font-size: 9px; letter-spacing: 2px; color: var(--muted); text-transform: uppercase; margin-bottom: 8px; }
+    .compare-list { font-size: 11px; color: var(--text); line-height: 1.7; font-family: 'JetBrains Mono', monospace; }
+    .compare-list.warn { color: var(--amber); }
+    .compare-list.err  { color: var(--red); }
+
+    /* META CARDS */
+    .meta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .meta-card { background: rgba(2, 8, 16, 0.6); border: 1px solid rgba(14, 165, 233, 0.1); border-radius: 8px; padding: 10px 14px; }
+    .meta-label { font-size: 9px; letter-spacing: 2px; color: var(--muted); text-transform: uppercase; margin-bottom: 4px; }
+    .meta-value { font-family: 'Space Grotesk', sans-serif; font-size: 13px; color: var(--text); font-weight: 500; }
+
+    /* JSON */
+    .json-panel { margin-bottom: 16px; }
+    .json-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+    .json-title { font-size: 10px; letter-spacing: 3px; color: var(--muted); text-transform: uppercase; display: flex; align-items: center; gap: 8px; }
+    .json-title::before { content: ''; width: 4px; height: 14px; background: linear-gradient(180deg, var(--blue), var(--cyan)); border-radius: 2px; }
+    .btn-row { display: flex; gap: 8px; }
+    .copy-btn, .download-btn {
+      background: rgba(14, 165, 233, 0.1);
+      color: var(--blue);
+      border: 1px solid rgba(14, 165, 233, 0.25);
+      padding: 6px 16px;
+      border-radius: 8px;
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 11px; font-weight: 600; letter-spacing: 1px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .copy-btn:hover, .download-btn:hover { background: rgba(14, 165, 233, 0.2); border-color: var(--blue); }
+    pre {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px; color: #4a9eca;
+      line-height: 1.7; max-height: 320px; overflow: auto;
+    }
+
+    footer {
+      text-align: center; padding: 20px;
+      font-size: 10px; color: #1a3a5a;
+      letter-spacing: 2px;
+      border-top: 1px solid rgba(14, 165, 233, 0.06);
+    }
+
+    @media (max-width: 860px) {
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+      .input-grid { grid-template-columns: 1fr; }
+      .manifest-compare { grid-template-columns: 1fr; }
+      .meta-grid { grid-template-columns: 1fr 1fr; }
+      .risk-banner { flex-direction: column; align-items: flex-start; gap: 16px; }
+      .officer-actions { width: 100%; flex-wrap: wrap; }
+    }
+  </style>
+</head>
+<body>
+
+<canvas id="canvas-bg"></canvas>
+
+<div class="ui">
+  <header>
+    <div class="logo-wrap">
+      <div class="logo-hex">⬡</div>
+      <div>
+        <div class="logo-company">Fisher Intelligent Systems</div>
+        <div class="logo-product">NII Image Adjudication Engine</div>
+      </div>
+    </div>
+    <div class="agency-pill">
+      <div class="agency-dot"></div>
+      DHS · CBP · OFO · NII PROGRAM
+    </div>
+    <div class="header-right">
+      ARTIFICIAL INTELLIGENCE FOR IMAGE ADJUDICATION<br>
+      LAW ENFORCEMENT SENSITIVE // FOR OFFICIAL USE ONLY
+    </div>
+  </header>
+
+  <div class="hero">
+    <div class="hero-badge">⬡ AI-Native · WCO UFF Compatible · Human-in-the-Loop</div>
+    <h1>AI Image Adjudication for<br>Non-Intrusive Inspection</h1>
+    <p>Drop-in algorithmic component for CBP NII operations. AI-assisted analysis of large-scale X-ray imagery from POV and cargo vehicle scanners — anomaly detection, contraband identification, conveyance modification detection, and manifest verification with officer-final adjudication.</p>
+  </div>
+
+  <div class="main-wrap">
+
+    <div class="upload-panel">
+      <div class="panel-title">Scan Submission — POV / Cargo Vehicle NII Image</div>
+
+      <div class="input-grid">
+        <div class="input-group">
+          <label>Conveyance Type</label>
+          <select id="conveyanceType">
+            <option value="POV">Privately Owned Vehicle (POV)</option>
+            <option value="cargo_truck">Cargo Truck / Commercial Conveyance</option>
+            <option value="sea_container">Sea Container</option>
+            <option value="rail_cargo">Rail Cargo</option>
+            <option value="unknown">Unknown / Other</option>
+          </select>
+        </div>
+        <div class="input-group">
+          <label>Modality</label>
+          <select id="modality">
+            <option value="X-ray">Single-Energy X-ray</option>
+            <option value="dual_energy_X-ray">Dual-Energy X-ray</option>
+            <option value="MEP">Multi-Energy Portal (MEP)</option>
+            <option value="LEP">Low-Energy Portal (LEP)</option>
+            <option value="visible">Visible-Light Reference</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="input-group" style="margin-bottom:16px;">
+        <label>Declared Manifest (Optional)</label>
+        <textarea id="manifest" placeholder="Paste declared manifest items, one per line. Example:&#10;3x palette consumer electronics&#10;200kg textile rolls&#10;1x sedan vehicle, 2018, no cargo declared"></textarea>
+      </div>
+
+      <div class="dropzone" id="dropzone" onclick="document.getElementById('fileInput').click()">
+        <div class="dropzone-icon">⬡</div>
+        <div class="dropzone-text">Drop scan image or click to upload</div>
+        <div class="dropzone-sub">JPG · PNG · WEBP · UFF-PACKAGED · MAX 15MB</div>
+      </div>
+
+      <input type="file" id="fileInput" accept="image/*" />
+      <img id="previewImg" class="preview-img" style="display:none;" />
+
+      <button class="run-btn" id="submitBtn" onclick="runAdjudication()" disabled>Run Adjudication Analysis</button>
+    </div>
+
+    <div class="loading" id="loading">
+      <div class="scan-loader"></div>
+      <p>Running AI adjudication pipeline...</p>
+    </div>
+
+    <div class="results" id="results">
+
+      <div class="risk-banner" id="riskBanner">
+        <div class="risk-left">
+          <div class="risk-meter" id="riskMeter">
+            <div class="risk-meter-value" id="riskScoreValue">—</div>
+          </div>
+          <div class="risk-info">
+            <div class="risk-label">Adjudication Recommendation</div>
+            <div class="risk-level" id="riskLevel">—</div>
+            <div class="risk-recommendation" id="riskRecommendation">—</div>
+          </div>
+        </div>
+        <div class="officer-actions">
+          <button class="action-btn clear" onclick="recordDecision('CLEAR', this)">✓ CLEAR</button>
+          <button class="action-btn review" onclick="recordDecision('SECONDARY_REVIEW', this)">⚠ SECONDARY</button>
+          <button class="action-btn flag" onclick="recordDecision('PHYSICAL_INSPECTION', this)">⚑ PHYSICAL INSPECTION</button>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-title">Annotated Scan — Risk Heatmap</div>
+          <div class="canvas-wrap">
+            <canvas id="imgCanvas"></canvas>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title">Officer Summary</div>
+          <div class="summary-text" id="summaryText">—</div>
+          <div class="panel-title" style="margin-top:20px;">Scan Metadata</div>
+          <div class="meta-grid" id="scanMeta"></div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-title">Detected Items — Risk Classification</div>
+          <div class="obj-list" id="objList"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title">Anomalies, Modifications & Contraband</div>
+          <div class="alert-list" id="alertList"></div>
+        </div>
+      </div>
+
+      <div class="panel" id="manifestPanel" style="margin-bottom:16px;display:none;">
+        <div class="panel-title">Manifest Comparison</div>
+        <div class="manifest-compare" id="manifestCompare"></div>
+      </div>
+
+      <div class="panel json-panel">
+        <div class="json-header">
+          <div class="json-title">Adjudication Report — JSON Export</div>
+          <div class="btn-row">
+            <button class="copy-btn" onclick="copyReport()">COPY</button>
+            <button class="download-btn" onclick="downloadReport()">DOWNLOAD</button>
+          </div>
+        </div>
+        <pre id="jsonOutput"></pre>
+      </div>
+
+    </div>
+  </div>
+
+  <footer>FISHER INTELLIGENT SYSTEMS &nbsp;·&nbsp; CBP NII ADJUDICATION ENGINE &nbsp;·&nbsp; LES // FOUO</footer>
+</div>
+
+<script>
+// ── THREE.JS X-RAY SCAN BACKGROUND ──
+(function() {
+  const canvas = document.getElementById('canvas-bg');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setClearColor(0x000000, 0);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+  camera.position.set(0, 1.5, 7);
+  camera.lookAt(0, 0, 0);
+
+  // Vertical scan beams (X-ray emitter look)
+  const beams = [];
+  for (let i = 0; i < 18; i++) {
+    const x = (i - 9) * 0.85;
+    const beamGeo = new THREE.PlaneGeometry(0.018, 8);
+    const beamMat = new THREE.MeshBasicMaterial({
+      color: i % 4 === 0 ? 0x22d3ee : 0x0ea5e9,
+      transparent: true,
+      opacity: 0.18 + Math.random() * 0.15
+    });
+    const beam = new THREE.Mesh(beamGeo, beamMat);
+    beam.position.set(x, 0, -1);
+    beam.userData = { phase: Math.random() * Math.PI * 2, speed: 0.8 + Math.random() * 0.6 };
+    scene.add(beam);
+    beams.push(beam);
+  }
+
+  // Floor grid
+  const gridGeo = new THREE.PlaneGeometry(40, 40, 50, 50);
+  const gridMat = new THREE.MeshBasicMaterial({ color: 0x0ea5e9, wireframe: true, transparent: true, opacity: 0.16 });
+  const grid = new THREE.Mesh(gridGeo, gridMat);
+  grid.rotation.x = -Math.PI / 2;
+  grid.position.y = -3;
+  scene.add(grid);
+
+  // Floating boxes (cargo)
+  const cargo = [];
+  for (let i = 0; i < 6; i++) {
+    const w = 0.5 + Math.random() * 0.6;
+    const h = 0.4 + Math.random() * 0.4;
+    const d = 0.5 + Math.random() * 0.5;
+    const geo = new THREE.BoxGeometry(w, h, d);
+    const edges = new THREE.EdgesGeometry(geo);
+    const mat = new THREE.LineBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.5 });
+    const box = new THREE.LineSegments(edges, mat);
+    box.position.set((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 3 + 0.5, (Math.random() - 0.5) * 6 - 2);
+    box.userData = { rx: (Math.random()-0.5)*0.008, ry: (Math.random()-0.5)*0.008, baseY: box.position.y, phase: Math.random()*Math.PI*2, speed: 0.4 + Math.random()*0.4 };
+    scene.add(box);
+    cargo.push(box);
+  }
+
+  // Horizontal scan line that sweeps left-to-right (NII conveyor scan look)
+  const scanLineGeo = new THREE.PlaneGeometry(0.04, 6);
+  const scanLineMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.7 });
+  const scanLine = new THREE.Mesh(scanLineGeo, scanLineMat);
+  scene.add(scanLine);
+
+  // Trailing glow for scan line
+  const glowGeo = new THREE.PlaneGeometry(0.5, 6);
+  const glowMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.08 });
+  const glow = new THREE.Mesh(glowGeo, glowMat);
+  scene.add(glow);
+
+  // Ambient particles
+  const partPositions = [];
+  for (let i = 0; i < 400; i++) {
+    partPositions.push((Math.random() - 0.5) * 16, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8);
+  }
+  const partGeo = new THREE.BufferGeometry();
+  partGeo.setAttribute('position', new THREE.Float32BufferAttribute(partPositions, 3));
+  const partMat = new THREE.PointsMaterial({ color: 0x0ea5e9, size: 0.02, transparent: true, opacity: 0.3 });
+  scene.add(new THREE.Points(partGeo, partMat));
+
+  let t = 0;
+  function animate() {
+    requestAnimationFrame(animate);
+    t += 0.01;
+
+    // Beam pulsing
+    beams.forEach(b => { b.material.opacity = 0.12 + Math.abs(Math.sin(t * b.userData.speed + b.userData.phase)) * 0.25; });
+
+    // Cargo float and rotate
+    cargo.forEach(b => {
+      b.rotation.x += b.userData.rx;
+      b.rotation.y += b.userData.ry;
+      b.position.y = b.userData.baseY + Math.sin(t * b.userData.speed + b.userData.phase) * 0.25;
+    });
+
+    // Scan line sweep
+    const sx = ((t * 0.6) % 16) - 8;
+    scanLine.position.x = sx;
+    glow.position.x = sx - 0.3;
+
+    // Camera sway
+    camera.position.x = Math.sin(t * 0.1) * 0.4;
+    camera.lookAt(0, 0, 0);
+
+    renderer.render(scene, camera);
+  }
+  animate();
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+})();
+
+// ── APP STATE ──
+let currentFile = null;
+let currentImage = null;
+let lastReport = null;
+
+const fileInput = document.getElementById('fileInput');
+const dropzone = document.getElementById('dropzone');
+const previewImg = document.getElementById('previewImg');
+const submitBtn = document.getElementById('submitBtn');
+
+fileInput.addEventListener('change', e => handleFile(e.target.files[0]));
+dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('drag'); });
+dropzone.addEventListener('dragleave', () => dropzone.classList.remove('drag'));
+dropzone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropzone.classList.remove('drag');
+  if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+});
+
+function handleFile(file) {
+  if (!file || !file.type.startsWith('image/')) return;
+  currentFile = file;
+  const reader = new FileReader();
+  reader.onload = e => {
+    previewImg.src = e.target.result;
+    previewImg.style.display = 'block';
+    const img = new Image();
+    img.onload = () => { currentImage = img; };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+  submitBtn.disabled = false;
+}
+
+async function runAdjudication() {
+  if (!currentFile) return;
+  submitBtn.disabled = true;
+  document.getElementById('loading').classList.add('visible');
+  document.getElementById('results').classList.remove('visible');
+
+  const formData = new FormData();
+  formData.append('image', currentFile);
+  formData.append('conveyanceType', document.getElementById('conveyanceType').value);
+  formData.append('manifest', document.getElementById('manifest').value);
+
+  try {
+    const res = await fetch('/api/adjudicate', { method: 'POST', body: formData });
+    if (!res.ok) { const e = await res.json(); throw new Error(e.error); }
+    const data = await res.json();
+    lastReport = data;
+    renderResults(data);
+  } catch (err) {
+    alert('Error: ' + err.message);
+  } finally {
+    document.getElementById('loading').classList.remove('visible');
+    submitBtn.disabled = false;
+  }
+}
+
+function renderResults(data) {
+  const overall = data.overall_risk || {};
+  const items = data.detected_items || [];
+  const anomalies = data.anomalies || [];
+  const mods = data.conveyance_modifications || [];
+  const contraband = data.contraband_indicators || [];
+  const manifest = data.manifest_comparison || null;
+
+  // Risk banner
+  const banner = document.getElementById('riskBanner');
+  banner.className = `risk-banner ${overall.level || 'LOW'}`;
+  document.getElementById('riskScoreValue').textContent = Math.round(overall.score || 0);
+  document.getElementById('riskLevel').textContent = overall.level || '—';
+  document.getElementById('riskRecommendation').textContent = (overall.recommendation || '').replace(/_/g, ' ') + ' — ' + (overall.rationale || '');
+
+  // Risk meter color via conic gradient
+  const score = overall.score || 0;
+  const color = overall.level === 'CRITICAL' ? '#dc2626'
+              : overall.level === 'HIGH'     ? '#ef4444'
+              : overall.level === 'ELEVATED' ? '#f59e0b'
+              : overall.level === 'MODERATE' ? '#f59e0b'
+              : '#10b981';
+  document.getElementById('riskMeter').style.background =
+    `conic-gradient(from -90deg, ${color} 0deg, ${color} ${score * 3.6}deg, rgba(14,165,233,0.1) ${score * 3.6}deg 360deg)`;
+
+  // Officer summary
+  document.getElementById('summaryText').textContent = data.officer_summary || '—';
+
+  // Scan metadata
+  const sm = data.scan_metadata || {};
+  document.getElementById('scanMeta').innerHTML = `
+    <div class="meta-card"><div class="meta-label">Conveyance</div><div class="meta-value">${(sm.conveyance_type || '—').replace(/_/g, ' ')}</div></div>
+    <div class="meta-card"><div class="meta-label">Modality</div><div class="meta-value">${(sm.modality || '—').replace(/_/g, ' ')}</div></div>
+    <div class="meta-card"><div class="meta-label">Orientation</div><div class="meta-value">${(sm.orientation || '—').replace(/_/g, ' ')}</div></div>
+    <div class="meta-card"><div class="meta-label">Image Quality</div><div class="meta-value">${sm.image_quality || '—'}</div></div>
+  `;
+
+  // Annotated canvas
+  const canvas = document.getElementById('imgCanvas');
+  const ctx = canvas.getContext('2d');
+  if (currentImage) {
+    canvas.width = currentImage.naturalWidth;
+    canvas.height = currentImage.naturalHeight;
+    ctx.drawImage(currentImage, 0, 0);
+    const W = canvas.width, H = canvas.height;
+    items.forEach(it => {
+      const r = it.item_risk_score || 0;
+      const c = r >= 70 ? '#ef4444' : r >= 40 ? '#f59e0b' : '#10b981';
+      const [x, y, w, h] = it.bbox || [0,0,0,0];
+      ctx.strokeStyle = c;
+      ctx.lineWidth = Math.max(2, W / 400);
+      ctx.strokeRect(x * W, y * H, w * W, h * H);
+      ctx.fillStyle = c;
+      ctx.font = `bold ${Math.max(14, W/55)}px 'Space Grotesk', sans-serif`;
+      const lbl = `${it.category} · R${Math.round(r)}`;
+      const tw = ctx.measureText(lbl).width + 12;
+      const th = Math.max(20, W/40);
+      ctx.fillRect(x * W, y * H - th, tw, th);
+      ctx.fillStyle = '#020810';
+      ctx.fillText(lbl, x * W + 6, y * H - 6);
+    });
+  }
+
+  // Detected items list
+  document.getElementById('objList').innerHTML = items.map(it => {
+    const r = it.item_risk_score || 0;
+    const pillClass = r >= 70 ? 'high' : r >= 40 ? 'med' : 'low';
+    return `
+      <div class="obj-row ${it.item_classification || ''}">
+        <div class="obj-header">
+          <div class="obj-name">${it.category}</div>
+          <div class="obj-meta">
+            <span class="risk-pill ${pillClass}">R${Math.round(r)}</span>
+            <span>CONF ${(it.confidence*100).toFixed(0)}%</span>
+          </div>
+        </div>
+        ${it.reasoning ? `<div class="obj-reasoning">${it.reasoning}</div>` : ''}
+      </div>
+    `;
+  }).join('') || '<div style="color:var(--muted);font-size:12px;">No items detected.</div>';
+
+  // Anomalies + Mods + Contraband combined alert list
+  const allAlerts = [
+    ...anomalies.map(a => ({ kind: 'ANOMALY', desc: a.description, severity: a.severity, location: a.location_description })),
+    ...mods.map(m => ({ kind: 'MODIFICATION', desc: m.description, severity: 'high', location: m.location })),
+    ...contraband.map(c => ({ kind: 'CONTRABAND', desc: `${c.category.toUpperCase()} indicators${c.indicators?.length ? ': ' + c.indicators.join(', ') : ''}`, severity: c.confidence > 0.6 ? 'critical' : 'high', location: c.location }))
+  ];
+  document.getElementById('alertList').innerHTML = allAlerts.length ? allAlerts.map(a => `
+    <div class="alert-row ${a.severity || 'medium'}">
+      <div class="desc"><strong style="color:var(--cyan);">[${a.kind}]</strong> ${a.desc}</div>
+      ${a.location ? `<div class="loc">LOC: ${a.location}</div>` : ''}
+    </div>
+  `).join('') : '<div style="color:var(--muted);font-size:12px;">No anomalies, modifications, or contraband indicators detected.</div>';
+
+  // Manifest comparison
+  if (manifest && (manifest.declared_items_observed?.length || manifest.declared_items_not_observed?.length || manifest.undeclared_items_observed?.length)) {
+    document.getElementById('manifestPanel').style.display = 'block';
+    document.getElementById('manifestCompare').innerHTML = `
+      <div class="compare-col">
+        <div class="compare-label">Declared & Observed</div>
+        <div class="compare-list">${(manifest.declared_items_observed || []).map(i => '✓ ' + i).join('<br>') || '—'}</div>
+      </div>
+      <div class="compare-col">
+        <div class="compare-label">Declared but Missing</div>
+        <div class="compare-list warn">${(manifest.declared_items_not_observed || []).map(i => '⚠ ' + i).join('<br>') || '—'}</div>
+      </div>
+      <div class="compare-col">
+        <div class="compare-label">Undeclared Items Found</div>
+        <div class="compare-list err">${(manifest.undeclared_items_observed || []).map(i => '✕ ' + i).join('<br>') || '—'}</div>
+      </div>
+    `;
+  } else {
+    document.getElementById('manifestPanel').style.display = 'none';
+  }
+
+  // JSON output
+  document.getElementById('jsonOutput').textContent = JSON.stringify(data, null, 2);
+  document.getElementById('results').classList.add('visible');
+}
+
+function recordDecision(decision, btn) {
+  if (!lastReport) return;
+  document.querySelectorAll('.action-btn').forEach(b => b.classList.remove('taken'));
+  btn.classList.add('taken');
+  fetch('/api/feedback', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reportId: lastReport.report?.report_id, decision, notes: '' })
+  }).catch(() => {});
+}
+
+function copyReport() {
+  if (!lastReport) return;
+  navigator.clipboard.writeText(JSON.stringify(lastReport, null, 2));
+  event.target.textContent = 'COPIED ✓';
+  setTimeout(() => event.target.textContent = 'COPY', 2000);
+}
+
+function downloadReport() {
+  if (!lastReport) return;
+  const blob = new Blob([JSON.stringify(lastReport, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${lastReport.report?.report_id || 'adjudication'}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+</script>
+</body>
+</html>
