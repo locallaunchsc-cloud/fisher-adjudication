@@ -553,7 +553,7 @@
 </div>
 
 <script>
-// ── THREE.JS X-RAY SCAN BACKGROUND ──
+// ── THREE.JS NII SCANNER + WIREFRAME TRUCK + THREAT DETECTION ──
 (function() {
   const canvas = document.getElementById('canvas-bg');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -562,96 +562,235 @@
   renderer.setClearColor(0x000000, 0);
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
-  camera.position.set(0, 1.5, 7);
-  camera.lookAt(0, 0, 0);
+  const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 1000);
+  camera.position.set(4, 2.6, 7.5);
+  camera.lookAt(0, 0.4, 0);
 
-  // Vertical scan beams (X-ray emitter look)
-  const beams = [];
-  for (let i = 0; i < 18; i++) {
-    const x = (i - 9) * 0.85;
-    const beamGeo = new THREE.PlaneGeometry(0.018, 8);
-    const beamMat = new THREE.MeshBasicMaterial({
-      color: i % 4 === 0 ? 0x22d3ee : 0x0ea5e9,
-      transparent: true,
-      opacity: 0.18 + Math.random() * 0.15
-    });
-    const beam = new THREE.Mesh(beamGeo, beamMat);
-    beam.position.set(x, 0, -1);
-    beam.userData = { phase: Math.random() * Math.PI * 2, speed: 0.8 + Math.random() * 0.6 };
-    scene.add(beam);
-    beams.push(beam);
+  // ── TRUCK GROUP — wireframe cargo truck ──
+  const truck = new THREE.Group();
+  scene.add(truck);
+
+  function addWire(geo, color, opacity, parent = truck) {
+    const edges = new THREE.EdgesGeometry(geo);
+    const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity });
+    const mesh = new THREE.LineSegments(edges, mat);
+    parent.add(mesh);
+    return mesh;
   }
 
-  // Floor grid
-  const gridGeo = new THREE.PlaneGeometry(40, 40, 50, 50);
-  const gridMat = new THREE.MeshBasicMaterial({ color: 0x0ea5e9, wireframe: true, transparent: true, opacity: 0.16 });
-  const grid = new THREE.Mesh(gridGeo, gridMat);
+  // Cargo container (rear)
+  const cargoBody = new THREE.BoxGeometry(3.6, 1.7, 1.5);
+  const cargoMesh = addWire(cargoBody, 0x22d3ee, 0.7);
+  cargoMesh.position.set(0.4, 0.45, 0);
+
+  // Subdivide cargo into internal gridlines (compartment frame look)
+  const cargoSubGeo = new THREE.BoxGeometry(3.6, 1.7, 1.5, 6, 3, 2);
+  const cargoSubMesh = new THREE.LineSegments(
+    new THREE.WireframeGeometry(cargoSubGeo),
+    new THREE.LineBasicMaterial({ color: 0x0ea5e9, transparent: true, opacity: 0.18 })
+  );
+  cargoSubMesh.position.copy(cargoMesh.position);
+  truck.add(cargoSubMesh);
+
+  // Cab (front)
+  const cabGeo = new THREE.BoxGeometry(1.0, 1.2, 1.4);
+  const cabMesh = addWire(cabGeo, 0x22d3ee, 0.7);
+  cabMesh.position.set(-1.7, 0.2, 0);
+
+  // Hood
+  const hoodGeo = new THREE.BoxGeometry(0.5, 0.6, 1.3);
+  const hoodMesh = addWire(hoodGeo, 0x22d3ee, 0.7);
+  hoodMesh.position.set(-2.45, -0.1, 0);
+
+  // Wheels (4 visible)
+  function addWheel(x, z) {
+    const wheelGeo = new THREE.TorusGeometry(0.32, 0.08, 8, 16);
+    const m = new THREE.LineSegments(
+      new THREE.EdgesGeometry(wheelGeo),
+      new THREE.LineBasicMaterial({ color: 0x0ea5e9, transparent: true, opacity: 0.55 })
+    );
+    m.rotation.y = Math.PI / 2;
+    m.position.set(x, -0.55, z);
+    truck.add(m);
+  }
+  addWheel(-2.3, 0.78); addWheel(-2.3, -0.78);
+  addWheel(1.5, 0.78);  addWheel(1.5, -0.78);
+  addWheel(0.6, 0.78);  addWheel(0.6, -0.78);
+
+  // ── THREAT DETECTION BOXES INSIDE TRUCK ──
+  const threats = [];
+  const threatPositions = [
+    { x:  0.8, y: -0.1, z:  0.3, size: 0.32 },
+    { x: -0.4, y:  0.4, z: -0.4, size: 0.28 },
+    { x:  1.5, y:  0.2, z:  0.2, size: 0.22 }
+  ];
+  threatPositions.forEach((p, i) => {
+    const tGeo = new THREE.BoxGeometry(p.size, p.size, p.size);
+    const tMat = new THREE.LineBasicMaterial({
+      color: 0xef4444, transparent: true, opacity: 0.9
+    });
+    const t = new THREE.LineSegments(new THREE.EdgesGeometry(tGeo), tMat);
+    t.position.set(p.x, p.y, p.z);
+    t.userData = { phase: i * 1.5, baseSize: p.size };
+    truck.add(t);
+    threats.push(t);
+  });
+
+  // ── SCANNER GANTRY ARCH ──
+  const archGroup = new THREE.Group();
+  scene.add(archGroup);
+
+  // Two vertical posts
+  function addPost(x) {
+    const postGeo = new THREE.BoxGeometry(0.18, 4.0, 0.18);
+    const m = new THREE.LineSegments(
+      new THREE.EdgesGeometry(postGeo),
+      new THREE.LineBasicMaterial({ color: 0x0ea5e9, transparent: true, opacity: 0.5 })
+    );
+    m.position.set(x, 0.4, 0);
+    archGroup.add(m);
+  }
+  addPost(0); // posts will sweep along truck
+
+  // Top crossbar
+  const crossGeo = new THREE.BoxGeometry(0.18, 0.18, 3.4);
+  const crossMesh = new THREE.LineSegments(
+    new THREE.EdgesGeometry(crossGeo),
+    new THREE.LineBasicMaterial({ color: 0x0ea5e9, transparent: true, opacity: 0.5 })
+  );
+  crossMesh.position.set(0, 2.3, 0);
+  archGroup.add(crossMesh);
+
+  // Second post on opposite side
+  const postGeo2 = new THREE.BoxGeometry(0.18, 4.0, 0.18);
+  const post2 = new THREE.LineSegments(
+    new THREE.EdgesGeometry(postGeo2),
+    new THREE.LineBasicMaterial({ color: 0x0ea5e9, transparent: true, opacity: 0.5 })
+  );
+  post2.position.set(0, 0.4, -1.7);
+  archGroup.add(post2);
+
+  // First post explicit at +z
+  const post1 = new THREE.LineSegments(
+    new THREE.EdgesGeometry(new THREE.BoxGeometry(0.18, 4.0, 0.18)),
+    new THREE.LineBasicMaterial({ color: 0x0ea5e9, transparent: true, opacity: 0.5 })
+  );
+  post1.position.set(0, 0.4, 1.7);
+  archGroup.add(post1);
+
+  // ── SCAN BEAM PLANE — vertical slice that sweeps across truck ──
+  const scanPlaneGeo = new THREE.PlaneGeometry(0.04, 4.2);
+  const scanPlaneMat = new THREE.MeshBasicMaterial({
+    color: 0x22d3ee, transparent: true, opacity: 0.85, side: THREE.DoubleSide
+  });
+  const scanPlane = new THREE.Mesh(scanPlaneGeo, scanPlaneMat);
+  scene.add(scanPlane);
+
+  // Scan plane glow trail
+  const scanGlowGeo = new THREE.PlaneGeometry(0.6, 4.2);
+  const scanGlowMat = new THREE.MeshBasicMaterial({
+    color: 0x22d3ee, transparent: true, opacity: 0.12, side: THREE.DoubleSide
+  });
+  const scanGlow = new THREE.Mesh(scanGlowGeo, scanGlowMat);
+  scene.add(scanGlow);
+
+  // ── X-RAY PHOTON STREAM ──
+  const photonCount = 400;
+  const photonPos = new Float32Array(photonCount * 3);
+  const photonVel = [];
+  for (let i = 0; i < photonCount; i++) {
+    photonPos[i*3]   = (Math.random() - 0.5) * 7;
+    photonPos[i*3+1] = Math.random() * 3.5 - 0.5;
+    photonPos[i*3+2] = (Math.random() - 0.5) * 4;
+    photonVel.push({ vy: -(0.02 + Math.random() * 0.03) });
+  }
+  const photonGeo = new THREE.BufferGeometry();
+  photonGeo.setAttribute('position', new THREE.Float32BufferAttribute(photonPos, 3));
+  const photonMat = new THREE.PointsMaterial({
+    color: 0x22d3ee, size: 0.025, transparent: true, opacity: 0.5
+  });
+  const photons = new THREE.Points(photonGeo, photonMat);
+  scene.add(photons);
+
+  // ── FLOOR GRID ──
+  const gridGeo = new THREE.PlaneGeometry(40, 30, 40, 30);
+  const grid = new THREE.Mesh(
+    gridGeo,
+    new THREE.MeshBasicMaterial({ color: 0x0ea5e9, wireframe: true, transparent: true, opacity: 0.14 })
+  );
   grid.rotation.x = -Math.PI / 2;
-  grid.position.y = -3;
+  grid.position.y = -1.0;
   scene.add(grid);
 
-  // Floating boxes (cargo)
-  const cargo = [];
-  for (let i = 0; i < 6; i++) {
-    const w = 0.5 + Math.random() * 0.6;
-    const h = 0.4 + Math.random() * 0.4;
-    const d = 0.5 + Math.random() * 0.5;
-    const geo = new THREE.BoxGeometry(w, h, d);
-    const edges = new THREE.EdgesGeometry(geo);
-    const mat = new THREE.LineBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.5 });
-    const box = new THREE.LineSegments(edges, mat);
-    box.position.set((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 3 + 0.5, (Math.random() - 0.5) * 6 - 2);
-    box.userData = { rx: (Math.random()-0.5)*0.008, ry: (Math.random()-0.5)*0.008, baseY: box.position.y, phase: Math.random()*Math.PI*2, speed: 0.4 + Math.random()*0.4 };
-    scene.add(box);
-    cargo.push(box);
+  // Floor accent line under truck
+  const railGeo = new THREE.PlaneGeometry(8, 0.04);
+  const railMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.25 });
+  const rail = new THREE.Mesh(railGeo, railMat);
+  rail.rotation.x = -Math.PI / 2;
+  rail.position.y = -0.99;
+  rail.position.z = 0.85;
+  scene.add(rail);
+  const rail2 = rail.clone();
+  rail2.position.z = -0.85;
+  scene.add(rail2);
+
+  // ── DISTANT AMBIENT PARTICLES ──
+  const ambientPos = [];
+  for (let i = 0; i < 250; i++) {
+    ambientPos.push((Math.random() - 0.5) * 18, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8 - 3);
   }
+  const ambientGeo = new THREE.BufferGeometry();
+  ambientGeo.setAttribute('position', new THREE.Float32BufferAttribute(ambientPos, 3));
+  scene.add(new THREE.Points(ambientGeo, new THREE.PointsMaterial({ color: 0x0ea5e9, size: 0.018, transparent: true, opacity: 0.25 })));
 
-  // Horizontal scan line that sweeps left-to-right (NII conveyor scan look)
-  const scanLineGeo = new THREE.PlaneGeometry(0.04, 6);
-  const scanLineMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.7 });
-  const scanLine = new THREE.Mesh(scanLineGeo, scanLineMat);
-  scene.add(scanLine);
-
-  // Trailing glow for scan line
-  const glowGeo = new THREE.PlaneGeometry(0.5, 6);
-  const glowMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.08 });
-  const glow = new THREE.Mesh(glowGeo, glowMat);
-  scene.add(glow);
-
-  // Ambient particles
-  const partPositions = [];
-  for (let i = 0; i < 400; i++) {
-    partPositions.push((Math.random() - 0.5) * 16, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8);
-  }
-  const partGeo = new THREE.BufferGeometry();
-  partGeo.setAttribute('position', new THREE.Float32BufferAttribute(partPositions, 3));
-  const partMat = new THREE.PointsMaterial({ color: 0x0ea5e9, size: 0.02, transparent: true, opacity: 0.3 });
-  scene.add(new THREE.Points(partGeo, partMat));
-
+  // ── ANIMATION LOOP ──
   let t = 0;
   function animate() {
     requestAnimationFrame(animate);
     t += 0.01;
 
-    // Beam pulsing
-    beams.forEach(b => { b.material.opacity = 0.12 + Math.abs(Math.sin(t * b.userData.speed + b.userData.phase)) * 0.25; });
+    // Slow truck Y rotation (showcasing all sides)
+    truck.rotation.y = Math.sin(t * 0.15) * 0.35 + 0.2;
 
-    // Cargo float and rotate
-    cargo.forEach(b => {
-      b.rotation.x += b.userData.rx;
-      b.rotation.y += b.userData.ry;
-      b.position.y = b.userData.baseY + Math.sin(t * b.userData.speed + b.userData.phase) * 0.25;
+    // Gantry follows truck rotation slightly
+    archGroup.rotation.y = Math.sin(t * 0.15) * 0.35 + 0.2;
+
+    // Scan plane sweeps along the truck length
+    const phase = (t * 0.4) % 4;
+    const scanX = phase * 1.7 - 3.4;
+    // Convert into truck's rotated frame
+    const ry = truck.rotation.y;
+    scanPlane.position.set(scanX * Math.cos(ry), 0.4, -scanX * Math.sin(ry));
+    scanPlane.rotation.y = ry;
+    scanGlow.position.copy(scanPlane.position);
+    scanGlow.position.x -= 0.2 * Math.cos(ry);
+    scanGlow.position.z += 0.2 * Math.sin(ry);
+    scanGlow.rotation.y = ry;
+
+    // Threat boxes pulse red — flicker like detection alerts
+    threats.forEach(th => {
+      const pulse = 0.6 + Math.sin(t * 3 + th.userData.phase) * 0.4;
+      th.material.opacity = 0.4 + pulse * 0.5;
+      const scale = 1 + Math.sin(t * 2.5 + th.userData.phase) * 0.08;
+      th.scale.set(scale, scale, scale);
     });
 
-    // Scan line sweep
-    const sx = ((t * 0.6) % 16) - 8;
-    scanLine.position.x = sx;
-    glow.position.x = sx - 0.3;
+    // Photons fall (X-ray rain)
+    const positions = photons.geometry.attributes.position.array;
+    for (let i = 0; i < photonCount; i++) {
+      positions[i*3+1] += photonVel[i].vy;
+      if (positions[i*3+1] < -1) {
+        positions[i*3+1] = 3.5;
+        positions[i*3]   = (Math.random() - 0.5) * 7;
+        positions[i*3+2] = (Math.random() - 0.5) * 4;
+      }
+    }
+    photons.geometry.attributes.position.needsUpdate = true;
 
-    // Camera sway
-    camera.position.x = Math.sin(t * 0.1) * 0.4;
-    camera.lookAt(0, 0, 0);
+    // Subtle camera sway
+    camera.position.x = 4 + Math.sin(t * 0.08) * 0.3;
+    camera.position.y = 2.6 + Math.sin(t * 0.12) * 0.15;
+    camera.lookAt(0, 0.4, 0);
 
     renderer.render(scene, camera);
   }
